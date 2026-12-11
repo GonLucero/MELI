@@ -1,50 +1,128 @@
-import React, { useState, useEffect } from "react";
-import "./Shop.css";
-import ProductArt from "./ProductArt";
-const products = [
-  ["Notebook Pro 14", "Computación", 1250000, "▱", "#b9c7d8"],
-  ["Auriculares Studio", "Audio", 145000, "Ω", "#b4b2ce"],
-  ["Smartphone Nova", "Celulares", 580000, "▯", "#a8c0ae"],
-  ["Monitor 27 pulgadas", "Computación", 360000, "▣", "#d6bba2"],
-  ["Parlante portátil", "Audio", 89000, "◉", "#c9b1b3"],
-  ["Teclado mecánico", "Computación", 120000, "▦", "#b4c3c2"],
-  ["Cámara compacta", "Fotografía", 420000, "▣", "#c3bdad"],
-  ["Auriculares inalámbricos", "Audio", 75000, "◡", "#c6b8d0"],
-].map(([name, category, price, art, color], id) => ({
-  id,
-  name,
-  category,
-  price,
-  art,
-  color,
-}));
-const money = (n) =>
+import React, { useEffect, useState } from "react";
+import {
+  BrowserRouter,
+  Link,
+  useNavigate,
+  useLocation,
+  useParams,
+} from "react-router-dom";
+import "./Original.css";
+const categories = {
+  beauty: "Belleza",
+  fragrances: "Perfumes",
+  furniture: "Muebles",
+  groceries: "Alimentos",
+  laptops: "Notebooks",
+  smartphones: "Celulares",
+  tablets: "Tablets",
+  "mobile-accessories": "Accesorios para celulares",
+  "mens-shoes": "Calzado de hombre",
+  "womens-shoes": "Calzado de mujer",
+  "mens-shirts": "Ropa de hombre",
+  "womens-dresses": "Vestidos",
+  "skin-care": "Cuidado personal",
+  "sports-accessories": "Deportes",
+  "kitchen-accessories": "Cocina",
+  "home-decoration": "Decoración",
+  sunglasses: "Anteojos",
+  "mens-watches": "Relojes de hombre",
+  "womens-watches": "Relojes de mujer",
+  "womens-bags": "Carteras",
+  "womens-jewellery": "Joyería",
+  vehicle: "Vehículos",
+  motorcycle: "Motos",
+  tops: "Remeras",
+};
+const API = (process.env.REACT_APP_API_URL || "").replace(/\/$/, "");
+const price = (p) =>
   new Intl.NumberFormat("es-AR", {
     style: "currency",
-    currency: "ARS",
-    maximumFractionDigits: 0,
-  }).format(n);
-export default function App() {
-  const [query, setQuery] = useState(""),
+    currency: p.currency || "USD",
+    maximumFractionDigits: 2,
+  }).format(p.price);
+export function matchesProduct(product, query) {
+  return `${product.title} ${product.brand || ""} ${product.category} ${categories[product.category] || ""}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .includes(
+      query
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, ""),
+    );
+}
+function Store() {
+  const navigate = useNavigate(),
+    location = useLocation(),
+    params = useParams();
+  const query = new URLSearchParams(location.search).get("search") || "";
+  const [input, setInput] = useState(query),
+    [products, setProducts] = useState([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(""),
+    [refresh, setRefresh] = useState(0),
+    [page, setPage] = useState(1),
     [category, setCategory] = useState("Todas"),
-    [sort, setSort] = useState("default"),
-    [selected, setSelected] = useState(null),
-    [cart, setCart] = useState([]),
-    [cartOpen, setCartOpen] = useState(false);
+    [sort, setSort] = useState("default");
   useEffect(() => {
-    function close(e) {
-      if (e.key === "Escape") {
-        setSelected(null);
-        setCartOpen(false);
-      }
-    }
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, []);
-  const visible = products
+    setInput(query);
+    setPage(1);
+  }, [query]);
+  const requestURL = API
+    ? `${API}/items?search=${encodeURIComponent(query)}`
+    : "https://dummyjson.com/products?limit=0";
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    setLoading(true);
+    setError("");
+    fetch(requestURL, { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        const rows =
+          data.products ||
+          data.items?.map((p) => ({
+            id: p.id,
+            title: p.title,
+            price: p.price.amount,
+            currency: "ARS",
+            thumbnail: p.picture,
+            images: [p.picture],
+            category: "Productos",
+            description: p.description || "",
+          }));
+        if (!Array.isArray(rows)) throw Error();
+        setProducts(rows);
+      })
+      .catch(() => {
+        if (active)
+          setError("No pudimos cargar los productos. Volvé a intentar.");
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [refresh, requestURL]);
+  const selectedId =
+    location.pathname.match(/^\/items\/([^/]+)$/)?.[1] || params.id;
+  const selected = selectedId
+    ? products.find((p) => String(p.id) === selectedId)
+    : null;
+  const filtered = products
     .filter(
       (p) =>
-        p.name.toLowerCase().includes(query.toLowerCase()) &&
+        matchesProduct(p, query) &&
         (category === "Todas" || p.category === category),
     )
     .sort((a, b) =>
@@ -52,216 +130,230 @@ export default function App() {
         ? a.price - b.price
         : sort === "high"
           ? b.price - a.price
-          : a.id - b.id,
+          : 0,
     );
-  function add(p) {
-    setCart([...cart, p]);
-    setSelected(null);
-    setCartOpen(true);
-  }
+  const pages = Math.max(1, Math.ceil(filtered.length / 24));
+  const showList = !selectedId;
   return (
-    <div className="shop">
-      <div className="demo-note">
-        Proyecto de portfolio · catálogo y precios ilustrativos · sin compras
-        reales
-      </div>
-      <header>
-        <a href={process.env.PUBLIC_URL || "/"} className="shop-brand">
-          meli<span> / challenge</span>
-        </a>
-        <label className="shop-search">
-          <input
-            aria-label="Buscar productos"
-            placeholder="¿Qué estás buscando?"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <span>⌕</span>
-        </label>
-        <button onClick={() => setCartOpen(true)}>Bolsa ({cart.length})</button>
+    <div className="meli-original">
+      <header className="meli-header">
+        <div>
+          <Link to="/" aria-label="Inicio">
+            <img
+              src="https://http2.mlstatic.com/frontend-assets/ml-web-navigation/ui-navigation/5.21.16/mercadolibre/logo__large_plus@2x.png"
+              alt="Mercado Libre"
+            />
+          </Link>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setCategory("Todas");
+              navigate(`/items?search=${encodeURIComponent(input.trim())}`);
+            }}
+          >
+            <input
+              aria-label="Buscar productos"
+              placeholder="Nunca dejes de buscar"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+            />
+            <button aria-label="Buscar" type="submit">
+              ⌕
+            </button>
+          </form>
+        </div>
       </header>
+      {location.pathname === "/" && !query && (
+        <div className="meli-home-banner">
+          <img
+            src="https://http2.mlstatic.com/storage/homes-korriban/assets/images/exhibitors/fallbacks/es-desktop.jpg"
+            alt="Encontrá lo que estás buscando"
+            onError={(e) => {
+              e.currentTarget.hidden = true;
+            }}
+          />
+        </div>
+      )}
       <main>
-        <section className="shop-hero">
-          <div>
-            <p>DISEÑADO PARA TU DÍA A DÍA</p>
-            <h1>
-              Encontrá eso
-              <br />
-              que hace la diferencia.
-            </h1>
-            <p>
-              Tecnología, ideas y nuevos favoritos.
-              <br />
-              Explorá nuestra selección de demostración.
-            </p>
-            <a href="#catalog">Explorar productos ↓</a>
-          </div>
-          <div className="hero-object" aria-hidden="true">
-            <ProductArt kind={1} />
-            <small>SOUND / EVERYWHERE</small>
-          </div>
-        </section>
-        <section id="catalog">
-          <div className="catalog-heading">
-            <h2>
-              Elegidos para vos <small>{visible.length} productos</small>
-            </h2>
-            <select
-              aria-label="Ordenar productos"
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-            >
-              <option value="default">Destacados</option>
-              <option value="low">Menor precio</option>
-              <option value="high">Mayor precio</option>
-            </select>
-          </div>
-          <nav className="categories" aria-label="Categorías">
-            {["Todas", ...new Set(products.map((p) => p.category))].map((c) => (
-              <button
-                key={c}
-                aria-pressed={category === c}
-                className={category === c ? "active" : ""}
-                onClick={() => setCategory(c)}
-              >
-                {c}
-              </button>
-            ))}
-          </nav>
-          <div className="product-grid">
-            {visible.map((p) => (
-              <article key={p.id}>
-                <button
-                  className="product-art"
-                  style={{ background: p.color }}
-                  onClick={() => setSelected(p)}
-                  aria-label={`Ver ${p.name}`}
-                >
-                  <ProductArt kind={p.id} />
-                  <small>IMAGEN ILUSTRATIVA</small>
-                </button>
-                <p className="product-category">{p.category}</p>
-                <button className="product-name" onClick={() => setSelected(p)}>
-                  {p.name}
-                </button>
-                <strong>{money(p.price)}</strong>
-                <button
-                  className="add-product"
-                  onClick={() => add(p)}
-                  aria-label={`Agregar ${p.name} a la bolsa`}
-                >
-                  +
-                </button>
-              </article>
-            ))}
-          </div>
-          {!visible.length && (
-            <div className="shop-empty">
-              <h3>No encontramos productos</h3>
-              <p>Probá otra búsqueda o categoría.</p>
-              <button
-                onClick={() => {
-                  setQuery("");
-                  setCategory("Todas");
-                }}
-              >
-                Ver todos
-              </button>
-            </div>
+        <nav className="meli-breadcrumb">
+          <Link to="/">Inicio</Link>
+          <span>›</span>
+          {selected ? (
+            <>
+              <Link to={`/items?search=${encodeURIComponent(query)}`}>
+                Productos
+              </Link>
+              <span>›</span>
+              <span>{categories[selected.category] || selected.category}</span>
+            </>
+          ) : (
+            <span>{query || "Todos los productos"}</span>
           )}
-        </section>
-        <footer>
-          <b>meli / challenge</b>
-          <span>
-            Demo independiente. No es el sitio oficial de Mercado Libre.
-          </span>
-          <a href="https://github.com/GonLucero/MELI">Ver código ↗</a>
-        </footer>
-      </main>
-      {selected && (
-        <div className="shop-backdrop" onClick={() => setSelected(null)}>
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label={selected.name}
-            className="product-dialog"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="close"
-              autoFocus
-              onClick={() => setSelected(null)}
-            >
-              Cerrar ×
-            </button>
-            <div className="detail-art" style={{ background: selected.color }}>
-              <ProductArt kind={selected.id} />
-            </div>
-            <div>
-              <p>{selected.category} / Demo</p>
-              <h2>{selected.name}</h2>
-              <strong>{money(selected.price)}</strong>
-              <p>
-                Producto y precio de ejemplo para recorrer la experiencia de
-                búsqueda y selección. La bolsa es una simulación y no procesa
-                pagos.
-              </p>
-              <button className="shop-primary" onClick={() => add(selected)}>
-                Agregar a la bolsa
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-      {cartOpen && (
-        <div className="shop-backdrop" onClick={() => setCartOpen(false)}>
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label="Tu bolsa"
-            className="bag"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              autoFocus
-              className="close"
-              onClick={() => setCartOpen(false)}
-            >
-              Cerrar ×
-            </button>
-            <h2>
-              Tu bolsa <small>({cart.length})</small>
-            </h2>
-            <p>Simulación · no se realiza ninguna compra.</p>
-            {!cart.length && <p>Agregá un producto para empezar.</p>}
-            {cart.map((p, i) => (
-              <div className="bag-row" key={i}>
-                <span>
-                  {p.name}
-                  <small>{money(p.price)}</small>
-                </span>
-                <button
-                  aria-label={`Quitar ${p.name}`}
-                  onClick={() =>
-                    setCart(cart.filter((_, index) => index !== i))
-                  }
+        </nav>
+        {loading ? (
+          <div role="status" className="meli-message">
+            Cargando productos…
+          </div>
+        ) : error ? (
+          <div role="alert" className="meli-message">
+            <p>{error}</p>
+            <button onClick={() => setRefresh((r) => r + 1)}>Reintentar</button>
+          </div>
+        ) : showList ? (
+          <>
+            <div className="meli-result-heading">
+              <h1>
+                {query || "Todos los productos"}
+                <small>{filtered.length} resultados</small>
+              </h1>
+              <div>
+                <select
+                  aria-label="Categoría"
+                  value={category}
+                  onChange={(e) => {
+                    setCategory(e.target.value);
+                    setPage(1);
+                  }}
                 >
-                  ×
-                </button>
+                  <option value="Todas">Todas las categorías</option>
+                  {[...new Set(products.map((p) => p.category))].map((c) => (
+                    <option key={c} value={c}>
+                      {categories[c] || c}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Ordenar productos"
+                  value={sort}
+                  onChange={(e) => {
+                    setSort(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="default">Más relevantes</option>
+                  <option value="low">Menor precio</option>
+                  <option value="high">Mayor precio</option>
+                </select>
               </div>
-            ))}
-            <div className="bag-total">
-              Total{" "}
-              <strong>
-                {money(cart.reduce((sum, p) => sum + p.price, 0))}
-              </strong>
             </div>
-            <button className="shop-primary" onClick={() => setCartOpen(false)}>
-              Seguir explorando
-            </button>
-          </aside>
-        </div>
-      )}
+            <section className="meli-results" aria-label="Resultados">
+              {filtered.slice((page - 1) * 24, page * 24).map((p) => (
+                <article key={p.id}>
+                  <Link
+                    className="meli-product-image"
+                    to={`/items/${p.id}${query ? `?search=${encodeURIComponent(query)}` : ""}`}
+                  >
+                    <img
+                      loading="lazy"
+                      src={p.thumbnail || p.images?.[0]}
+                      alt={p.title}
+                    />
+                  </Link>
+                  <div>
+                    <Link
+                      to={`/items/${p.id}${query ? `?search=${encodeURIComponent(query)}` : ""}`}
+                    >
+                      <h2>{p.title}</h2>
+                    </Link>
+                    <strong>{price(p)}</strong>
+                    <p>{categories[p.category] || p.category}</p>
+                  </div>
+                  <span className="meli-brand">{p.brand}</span>
+                </article>
+              ))}
+            </section>
+            {!filtered.length && (
+              <div className="meli-message">
+                <h2>No encontramos resultados</h2>
+                <p>Probá buscar por nombre, marca o categoría.</p>
+                <Link to="/">Ver todos los productos</Link>
+              </div>
+            )}
+            <nav className="meli-pagination" aria-label="Páginas de productos">
+              <button
+                disabled={page === 1}
+                onClick={() => setPage((p) => p - 1)}
+              >
+                Anterior
+              </button>
+              <span>
+                {page} de {pages}
+              </span>
+              <button
+                disabled={page >= pages}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Siguiente
+              </button>
+            </nav>
+          </>
+        ) : selected ? (
+          <ProductDetail product={selected} />
+        ) : (
+          <div className="meli-message">
+            <h1>Producto no encontrado</h1>
+            <Link to="/">Volver al listado</Link>
+          </div>
+        )}
+      </main>
+      <footer>Desarrollado por Gonzalo Lucero</footer>
     </div>
+  );
+}
+function ProductDetail({ product: p }) {
+  const [image, setImage] = useState(p.images?.[0] || p.thumbnail);
+  useEffect(() => setImage(p.images?.[0] || p.thumbnail), [p]);
+  return (
+    <section className="meli-detail">
+      <div className="meli-gallery">
+        <img className="meli-main-image" src={image} alt={p.title} />
+        <div>
+          {(p.images || [p.thumbnail]).map((src, index) => (
+            <button
+              aria-label={`Imagen ${index + 1}`}
+              aria-pressed={image === src}
+              key={src}
+              onClick={() => setImage(src)}
+            >
+              <img src={src} alt="" />
+            </button>
+          ))}
+        </div>
+        <h2>Descripción del producto</h2>
+        <p>{p.description}</p>
+      </div>
+      <aside>
+        <p>{categories[p.category] || p.category}</p>
+        <h1>{p.title}</h1>
+        {p.brand && <span>{p.brand}</span>}
+        <strong>{price(p)}</strong>
+        {p.stock !== undefined && <p>Stock disponible: {p.stock}</p>}
+        {p.rating && <p>Calificación: {p.rating} / 5</p>}
+        <dl>
+          {p.warrantyInformation && (
+            <>
+              <dt>Garantía</dt>
+              <dd>{p.warrantyInformation}</dd>
+            </>
+          )}
+          {p.dimensions && (
+            <>
+              <dt>Dimensiones</dt>
+              <dd>
+                {p.dimensions.width} × {p.dimensions.height} ×{" "}
+                {p.dimensions.depth} cm
+              </dd>
+            </>
+          )}
+        </dl>
+      </aside>
+    </section>
+  );
+}
+export default function App() {
+  return (
+    <BrowserRouter basename={process.env.PUBLIC_URL || "/"}>
+      <Store />
+    </BrowserRouter>
   );
 }

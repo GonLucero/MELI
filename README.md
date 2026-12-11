@@ -1,14 +1,14 @@
-# MELI / Ecommerce
+# MELI
 
-Demo navegable del proyecto de Gonzalo Lucero.
+Buscador de productos con la estética original de Mercado Libre: cabecera amarilla, fondo gris, resultados en lista y detalle con galería. Adaptado a escritorio y celular.
 
-## Interfaz actual
-Búsqueda, filtros por categoría, orden de precios, detalle y bolsa simulada con eliminación y total.
+## Datos
+Por defecto consulta el catálogo completo de DummyJSON (`/products?limit=0`), sin un listado fijo de productos. Búsqueda, categorías, orden de precios, paginación e imágenes se resuelven sobre esa respuesta real de la API de prueba. Los importes conservan la moneda USD del proveedor; no se convierten ficticiamente a pesos. No procesa pagos.
 
-La interfaz funciona sin servidores ni claves. Los datos y puntuaciones/precios son ilustrativos y se identifican en pantalla. El arte es tipográfico, no fotografías de los productos o portadas oficiales. No procesa compras ni persiste cambios en un servidor.
+La integración original de Mercado Libre se conserva en `api/`. Puede usarse configurando `REACT_APP_API_URL` con la dirección del backend. La API de Mercado Libre requiere acceso autorizado; no incluir credenciales en variables del frontend.
 
-## Ejecutar
-Node.js 24.
+## Desarrollo
+Node 24.
 
 ```sh
 cd client
@@ -16,13 +16,4 @@ npm install --legacy-peer-deps
 npm start
 ```
 
-## Compilar
-```sh
-cd client
-npm run build
-```
-
-Publicar `client/build`. Netlify: configuración incluida en `netlify.toml`. Vercel: raíz `client`, framework Create React App.
-
-## Backend original
-El directorio `api/` conserva la implementación original como referencia del trabajo full stack. La demo visual actual usa un catálogo local y no está conectada a ese backend. No representa un sistema de producción.
+`npm run build` genera `client/build`. Para alojarlo bajo una subruta, definir `PUBLIC_URL` al compilar. Las rutas `/items` y `/items/:id` requieren fallback a `index.html`; Netlify y Vercel tienen configuración incluida.
