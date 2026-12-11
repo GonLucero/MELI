@@ -1,36 +1,28 @@
-# Labs Challenge
+# MELI / Ecommerce
 
-El objetivo de este proyecto es construir un Front-End y un Back-End que interactue con la API pública de Mercado Libre.
+Demo navegable del proyecto de Gonzalo Lucero.
 
+## Interfaz actual
+Búsqueda, filtros por categoría, orden de precios, detalle y bolsa simulada con eliminación y total.
 
-## Back-End
+La interfaz funciona sin servidores ni claves. Los datos y puntuaciones/precios son ilustrativos y se identifican en pantalla. El arte es tipográfico, no fotografías de los productos o portadas oficiales. No procesa compras ni persiste cambios en un servidor.
 
-Se utilizo el siguiente endpoint de Mercado Libre https://api.mercadolibre.com/sites/MLA/search?q={query}
-Tecnologías utilizadas: NodeJs, ExpressJs, axios.
+## Ejecutar
+Node.js 24.
 
-## Front-End
-
-Es una aplicación creada en React con Hooks, Redux, axios, react-router-dom, css, npm.
-
-
-## Instalación
-
-Backend:
-```
-cd api/
-npm install
-npm run nodemon
-```
-Frontend:
-```
-cd client/
-npm install
+```sh
+cd client
+npm install --legacy-peer-deps
 npm start
 ```
 
-Entrar a : http://localhost:3000
+## Compilar
+```sh
+cd client
+npm run build
+```
 
-## Desarrollado por Gonzalo Lucero, Fecha: 27/02/2023
+Publicar `client/build`. Netlify: configuración incluida en `netlify.toml`. Vercel: raíz `client`, framework Create React App.
 
-
-
+## Backend original
+El directorio `api/` conserva la implementación original como referencia del trabajo full stack. La demo visual actual usa un catálogo local y no está conectada a ese backend. No representa un sistema de producción.
