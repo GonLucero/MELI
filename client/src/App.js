@@ -34,12 +34,15 @@ const categories = {
   tops: "Remeras",
 };
 const API = (process.env.REACT_APP_API_URL || "").replace(/\/$/, "");
+export const toPesos = (p) =>
+  p.currency === "ARS" ? Number(p.price) : Number(p.price) * 1500;
 const price = (p) =>
   new Intl.NumberFormat("es-AR", {
     style: "currency",
-    currency: p.currency || "USD",
-    maximumFractionDigits: 2,
-  }).format(p.price);
+    currency: "ARS",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(toPesos(p));
 export function matchesProduct(product, query) {
   return `${product.title} ${product.brand || ""} ${product.category} ${categories[product.category] || ""}`
     .toLowerCase()
@@ -64,7 +67,8 @@ function Store() {
     [refresh, setRefresh] = useState(0),
     [page, setPage] = useState(1),
     [category, setCategory] = useState("Todas"),
-    [sort, setSort] = useState("default");
+    [sort, setSort] = useState("default"),
+    [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
     setInput(query);
     setPage(1);
@@ -133,6 +137,18 @@ function Store() {
           : 0,
     );
   const pages = Math.max(1, Math.ceil(filtered.length / 24));
+  const categoryCounts = products
+    .filter((p) => matchesProduct(p, query))
+    .reduce(
+      (counts, p) => ({
+        ...counts,
+        [p.category]: (counts[p.category] || 0) + 1,
+      }),
+      {},
+    );
+  const categoryList = Object.keys(categoryCounts).sort((a, b) =>
+    (categories[a] || a).localeCompare(categories[b] || b),
+  );
   const showList = !selectedId;
   return (
     <div className="meli-original">
@@ -206,23 +222,10 @@ function Store() {
                 {query || "Todos los productos"}
                 <small>{filtered.length} resultados</small>
               </h1>
-              <div>
+              <div className="meli-sort">
+                <label htmlFor="product-sort">Ordenar por</label>
                 <select
-                  aria-label="Categoría"
-                  value={category}
-                  onChange={(e) => {
-                    setCategory(e.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="Todas">Todas las categorías</option>
-                  {[...new Set(products.map((p) => p.category))].map((c) => (
-                    <option key={c} value={c}>
-                      {categories[c] || c}
-                    </option>
-                  ))}
-                </select>
-                <select
+                  id="product-sort"
                   aria-label="Ordenar productos"
                   value={sort}
                   onChange={(e) => {
@@ -236,56 +239,120 @@ function Store() {
                 </select>
               </div>
             </div>
-            <section className="meli-results" aria-label="Resultados">
-              {filtered.slice((page - 1) * 24, page * 24).map((p) => (
-                <article key={p.id}>
-                  <Link
-                    className="meli-product-image"
-                    to={`/items/${p.id}${query ? `?search=${encodeURIComponent(query)}` : ""}`}
+            <div className="meli-list-layout">
+              <aside className="meli-facets" aria-label="Filtros de productos">
+                <h2>Categorías</h2>
+                <button
+                  className="mobile-filter-toggle"
+                  aria-expanded={filtersOpen}
+                  aria-controls="product-categories"
+                  onClick={() => setFiltersOpen(!filtersOpen)}
+                >
+                  Categorías <span>{filtersOpen ? "−" : "+"}</span>
+                </button>
+                <div
+                  id="product-categories"
+                  className={`category-list ${filtersOpen ? "open" : ""}`}
+                  role="group"
+                  aria-label="Filtrar por categoría"
+                >
+                  <button
+                    aria-pressed={category === "Todas"}
+                    onClick={() => {
+                      setCategory("Todas");
+                      setPage(1);
+                      setFiltersOpen(false);
+                    }}
                   >
-                    <img
-                      loading="lazy"
-                      src={p.thumbnail || p.images?.[0]}
-                      alt={p.title}
-                    />
-                  </Link>
-                  <div>
-                    <Link
-                      to={`/items/${p.id}${query ? `?search=${encodeURIComponent(query)}` : ""}`}
+                    Todas las categorías{" "}
+                    <span>
+                      {Object.values(categoryCounts).reduce((a, b) => a + b, 0)}
+                    </span>
+                  </button>
+                  {categoryList.map((c) => (
+                    <button
+                      key={c}
+                      aria-pressed={category === c}
+                      onClick={() => {
+                        setCategory(c);
+                        setPage(1);
+                        setFiltersOpen(false);
+                      }}
                     >
-                      <h2>{p.title}</h2>
-                    </Link>
-                    <strong>{price(p)}</strong>
-                    <p>{categories[p.category] || p.category}</p>
+                      {categories[c] || c}
+                      <span>{categoryCounts[c]}</span>
+                    </button>
+                  ))}
+                </div>
+              </aside>
+              <div className="meli-result-body">
+                {category !== "Todas" && (
+                  <button
+                    className="active-category"
+                    onClick={() => {
+                      setCategory("Todas");
+                      setPage(1);
+                    }}
+                  >
+                    {categories[category] || category}
+                    <span>×</span>
+                  </button>
+                )}
+                <section className="meli-results" aria-label="Resultados">
+                  {filtered.slice((page - 1) * 24, page * 24).map((p) => (
+                    <article key={p.id}>
+                      <Link
+                        className="meli-product-image"
+                        to={`/items/${p.id}${query ? `?search=${encodeURIComponent(query)}` : ""}`}
+                      >
+                        <img
+                          loading="lazy"
+                          src={p.thumbnail || p.images?.[0]}
+                          alt={p.title}
+                        />
+                      </Link>
+                      <div>
+                        <Link
+                          to={`/items/${p.id}${query ? `?search=${encodeURIComponent(query)}` : ""}`}
+                        >
+                          <h2>{p.title}</h2>
+                        </Link>
+                        <strong>{price(p)}</strong>
+                        <p>{categories[p.category] || p.category}</p>
+                      </div>
+                      <span className="meli-brand">{p.brand}</span>
+                    </article>
+                  ))}
+                </section>
+                {!filtered.length && (
+                  <div className="meli-message">
+                    <h2>No encontramos resultados</h2>
+                    <p>Probá buscar por nombre, marca o categoría.</p>
+                    <Link to="/">Ver todos los productos</Link>
                   </div>
-                  <span className="meli-brand">{p.brand}</span>
-                </article>
-              ))}
-            </section>
-            {!filtered.length && (
-              <div className="meli-message">
-                <h2>No encontramos resultados</h2>
-                <p>Probá buscar por nombre, marca o categoría.</p>
-                <Link to="/">Ver todos los productos</Link>
+                )}
+                <nav
+                  className="meli-pagination"
+                  aria-label="Páginas de productos"
+                >
+                  <button
+                    disabled={page === 1}
+                    onClick={() => setPage((p) => p - 1)}
+                  >
+                    Anterior
+                  </button>
+                  <span>
+                    {page} de {pages}
+                  </span>
+                  <button
+                    disabled={page >= pages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Siguiente
+                  </button>
+                </nav>
               </div>
-            )}
-            <nav className="meli-pagination" aria-label="Páginas de productos">
-              <button
-                disabled={page === 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Anterior
-              </button>
-              <span>
-                {page} de {pages}
-              </span>
-              <button
-                disabled={page >= pages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Siguiente
-              </button>
-            </nav>
+            </div>
           </>
         ) : selected ? (
           <ProductDetail product={selected} />
